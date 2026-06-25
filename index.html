@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTC Metrics Tracker</title>
+<style>
+  :root{
+    --bg:#1a1a2e; --card:#20203a; --card2:#272749;
+    --gold:#f0b90b; --green:#16c784; --red:#ea3943; --orange:#ff9f1c;
+    --txt:#f5f5f7; --mut:#9aa0b4; --line:#33335a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    background:var(--bg); color:var(--txt); padding:24px; line-height:1.4;}
+  .wrap{max-width:960px; margin:0 auto;}
+  header{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:18px;}
+  h1{font-size:21px; font-weight:800;} h1 .btc{color:var(--gold);}
+  .sub{font-size:12px; color:var(--mut); margin-top:3px;}
+  .live{font-size:11px; font-weight:700; color:var(--green); display:flex; align-items:center; gap:6px;}
+  .live .dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.6s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  .master{border-radius:18px; padding:18px 22px; margin-bottom:18px; border:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;}
+  .master.wait{background:linear-gradient(135deg,rgba(154,160,180,.12),transparent);}
+  .master.go{background:linear-gradient(135deg,rgba(22,199,132,.18),rgba(22,199,132,.04)); border-color:rgba(22,199,132,.45);}
+  .master .ml{font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--mut); font-weight:700;}
+  .master .mv{font-size:25px; font-weight:800; margin-top:3px;}
+  .master.go .mv{color:var(--green);} .master.wait .mv{color:var(--mut);}
+  .master .triggers{text-align:right; font-size:12px; color:var(--mut);}
+  .master .t{margin-top:3px;} .master .t .on{color:var(--green); font-weight:700;} .master .t .off{color:var(--mut);}
+
+  /* cycle map + thesis */
+  .thesis{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 22px; margin-bottom:18px;}
+  .thesis .strat{font-size:13px; line-height:1.55; color:var(--txt); border-left:3px solid var(--gold); padding-left:13px; margin-bottom:18px;}
+  .thesis .strat b{color:var(--gold);}
+  .ctimeline{position:relative; margin:4px 4px 0;}
+  .ctrack{height:6px; border-radius:99px; background:linear-gradient(90deg,var(--green),var(--green) 38%,var(--gold) 62%,var(--red)); opacity:.85;}
+  .cnodes{display:flex; justify-content:space-between; margin-top:-4px;}
+  .cnode{display:flex; flex-direction:column; flex:1; align-items:center; text-align:center;}
+  .cnode:first-child{align-items:flex-start; text-align:left;} .cnode:last-child{align-items:flex-end; text-align:right;}
+  .cdot{width:13px; height:13px; border-radius:50%; border:3px solid var(--card); margin-top:-12px; margin-bottom:7px;}
+  .cdot.g{background:var(--green); box-shadow:0 0 0 4px rgba(22,199,132,.22);} .cdot.y{background:var(--gold);} .cdot.r{background:var(--red);}
+  .cnode .lbl{font-size:11.5px; font-weight:700;} .cnode.bot .lbl{color:var(--green);}
+  .cnode .dt{font-size:11px; color:var(--mut); margin-top:2px;}
+
+  /* Dynamic DCA (CBBI) */
+  .ddca{background:linear-gradient(135deg,rgba(77,159,255,.14),rgba(22,199,132,.05)); border:1px solid rgba(77,159,255,.35); border-radius:18px; padding:18px 22px; margin-bottom:18px;}
+  .ddca-top{display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;}
+  .ddca .ml{font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:#7db9ff; font-weight:700;}
+  .ddca .cbbiv{font-size:34px; font-weight:800; margin-top:3px; font-variant-numeric:tabular-nums;}
+  .ddca .cbbiv .cbbiu{font-size:14px; color:var(--mut); font-weight:600; margin-left:3px;}
+  .ddca .note{font-size:11px; color:var(--mut); margin-top:2px;}
+  .ddca .multbox{text-align:right;}
+  .ddca .multlbl{font-size:10px; color:var(--mut); text-transform:uppercase; letter-spacing:.6px;}
+  .ddca .mult{font-size:30px; font-weight:800; margin-top:2px; color:var(--green);}
+  .ladder{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:16px;}
+  .rung{background:var(--card2); border:1px solid var(--line); border-radius:11px; padding:10px 8px; text-align:center; opacity:.5; transition:.2s;}
+  .rung.active{opacity:1; border-color:var(--green); background:rgba(22,199,132,.14); box-shadow:0 0 0 1px rgba(22,199,132,.3);}
+  .rung .rt{font-size:11px; color:var(--mut);} .rung .rm{font-size:18px; font-weight:800; margin-top:3px;}
+  @media(max-width:560px){.ladder{grid-template-columns:repeat(2,1fr);}}
+
+  .row{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px;}
+  .tile{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px;}
+  .tile .k{font-size:10.5px; color:var(--mut); text-transform:uppercase; letter-spacing:.6px;}
+  .tile .v{font-size:24px; font-weight:800; margin-top:5px; font-variant-numeric:tabular-nums;}
+  .tile .d{font-size:11.5px; color:var(--mut); margin-top:4px;}
+  .auto-badge{font-size:9px; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(22,199,132,.15); color:var(--green); float:right;}
+  .man-badge{font-size:9px; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(240,185,11,.15); color:var(--gold); float:right;}
+
+  .metrics{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px;}
+  .mcard{border-radius:16px; padding:16px; border:1px solid var(--line); background:var(--card);}
+  .mcard .top{display:flex; justify-content:space-between; align-items:flex-start; gap:8px;}
+  .mcard .k{font-size:10.5px; text-transform:uppercase; letter-spacing:.6px; font-weight:700; color:var(--orange);}
+  .mcard .v{font-size:25px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums;}
+  .mcard .note{font-size:10.5px; color:var(--mut); margin-top:2px;}
+  .mcard .sub2{text-align:right; font-size:9.5px; color:var(--mut); text-transform:uppercase; letter-spacing:.4px;}
+  .mcard .sub2 b{display:block; font-size:16px; font-weight:800; margin-top:2px; color:var(--green);}
+  .signal{margin-top:12px; padding:9px 12px; border-radius:11px; font-size:12px; font-weight:600;}
+  .signal.far{background:rgba(154,160,180,.1); color:var(--mut); border:1px solid var(--line);}
+  .signal.near{background:rgba(234,57,67,.12); color:var(--red); border:1px solid rgba(234,57,67,.3);}
+  .signal.warm{background:rgba(255,159,28,.12); color:var(--orange); border:1px solid rgba(255,159,28,.3);}
+  .signal.go{background:rgba(22,199,132,.2); color:var(--green); border:1px solid rgba(22,199,132,.45);}
+  .progress{height:8px; border-radius:99px; background:var(--card2); margin-top:11px; overflow:hidden;}
+  .progress .fill{height:100%; border-radius:99px;}
+  .plabels{display:flex; justify-content:space-between; font-size:9px; color:var(--mut); margin-top:5px;}
+
+  .logger{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:18px;}
+  .logger h3{font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.6px; margin-bottom:12px;}
+  .logger .fields{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;}
+  .field{display:flex; flex-direction:column; gap:5px;}
+  .field label{font-size:10px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px;}
+  .field input{background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:9px 11px; color:var(--txt); font-size:14px; width:120px;}
+  .field input:focus{outline:none; border-color:var(--gold);}
+  button{background:var(--gold); color:var(--bg); border:none; border-radius:9px; padding:10px 16px; font-size:13px; font-weight:700; cursor:pointer;}
+  button:hover{opacity:.9;}
+
+  .chartcard,.tablecard{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:18px;}
+  .chartcard h3,.tablecard h3{font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.6px; margin-bottom:12px;}
+  canvas{width:100%; height:220px; display:block;}
+  .legend{display:flex; gap:18px; font-size:11.5px; color:var(--mut); margin-top:10px; flex-wrap:wrap;}
+  .legend span{display:flex; align-items:center; gap:6px;}
+  .legend i{width:14px; height:3px; border-radius:2px; display:inline-block;}
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  th,td{text-align:left; padding:8px 9px; border-bottom:1px solid var(--line);}
+  th{font-size:10px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px;}
+  td.num{text-align:right; font-variant-numeric:tabular-nums;}
+  .del{color:var(--red); cursor:pointer; font-size:11px;}
+  .empty{font-size:12px; color:var(--mut); padding:10px;}
+  footer{font-size:11px; color:var(--mut); text-align:center; margin-top:8px;}
+  @media(max-width:680px){.row,.metrics{grid-template-columns:1fr;} .field input{width:100%;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="btc">₿</span> BTC Metrics Tracker</h1>
+      <div class="sub">Hybrid · live auto-pull + weekly manual log · DCA-confluence engine</div>
+    </div>
+    <div class="live"><span class="dot"></span> LIVE · <span id="updated">syncing…</span></div>
+  </header>
+
+  <!-- CYCLE MAP + STRATEGY -->
+  <div class="thesis">
+    <div class="strat">
+      <b>The plan:</b> Accumulate BTC via DCA into the <b>$50–57K confluence zone</b> over a <b>~6–12 month window</b>. Start light as signals approach, size up as confluence stacks (more triggers green = bigger buys), keep <b>30% dry powder</b> for a deep $44–48K overshoot. It's a window, not a moment — the date is the wake-up alarm, the signals are the trigger.
+    </div>
+    <div class="ctimeline">
+      <div class="ctrack"></div>
+      <div class="cnodes">
+        <div class="cnode bot"><div class="cdot g"></div><div class="lbl">Accumulation / Bottom</div><div class="dt">~Oct '26 – '27 window</div></div>
+        <div class="cnode"><div class="cdot y"></div><div class="lbl">🔶 Halving</div><div class="dt">~Mar–Apr 2028</div></div>
+        <div class="cnode"><div class="cdot r"></div><div class="lbl">Cycle Peak</div><div class="dt">~Sep–Nov 2029</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MASTER DCA banner -->
+  <div class="master wait" id="master">
+    <div>
+      <div class="ml">⚡ Master DCA Signal — confluence</div>
+      <div class="mv" id="masterV">WAIT</div>
+    </div>
+    <div class="triggers">
+      <div class="t" id="tBal">Balanced gap &lt;25%: <span class="off">—</span></div>
+      <div class="t" id="tPuell">Puell &lt;0.45: <span class="off">—</span></div>
+      <div class="t" id="tMvrv">MVRV Z &lt;0: <span class="off">—</span></div>
+      <div class="t" id="tLmacd">LMACD bull cross: <span class="off">—</span></div>
+      <div class="t" id="tFvg">In FVG zone: <span class="off">—</span></div>
+      <div class="t" id="tSmma">Near 200W SMMA: <span class="off">—</span></div>
+      <div class="t" id="tRainbow">Rainbow buy-band: <span class="off">—</span></div>
+      <div class="t" id="tCbbi">CBBI &lt;40: <span class="off">—</span></div>
+    </div>
+  </div>
+
+  <!-- DYNAMIC DCA (CBBI) -->
+  <div class="ddca">
+    <div class="ddca-top">
+      <div>
+        <div class="ml">🎯 Dynamic DCA — CBBI Index</div>
+        <div class="cbbiv"><span id="cbbiVal">—</span><span class="cbbiu">/100</span></div>
+        <div class="note" id="cbbiNote">Crypto Bitcoin Bull Run Index · auto from ColinTalksCrypto</div>
+      </div>
+      <div class="multbox">
+        <div class="multlbl">This week, buy</div>
+        <div class="mult" id="cbbiMult">—</div>
+      </div>
+    </div>
+    <div class="ladder">
+      <div class="rung" id="rung1"><div class="rt">&lt; 40</div><div class="rm">1×</div></div>
+      <div class="rung" id="rung2"><div class="rt">&lt; 30</div><div class="rm">2×</div></div>
+      <div class="rung" id="rung3"><div class="rt">&lt; 20</div><div class="rm">3×</div></div>
+      <div class="rung" id="rung5"><div class="rt">&lt; 10</div><div class="rm">5×</div></div>
+    </div>
+    <div style="font-size:11.5px;color:#7db9ff;margin-top:13px;font-weight:600">⏱ Execute buys on <b>Mondays</b> — BTC historically tends to rise through the week.</div>
+  </div>
+
+  <!-- AUTO metrics -->
+  <div class="row">
+    <div class="tile"><span class="auto-badge">AUTO</span><div class="k">BTC Price</div><div class="v" id="btcPrice">—</div><div class="d" id="btcChg">CoinGecko · live</div></div>
+    <div class="tile"><span class="auto-badge">AUTO</span><div class="k">Fear &amp; Greed</div><div class="v" id="fng">—</div><div class="d" id="fngLabel">alternative.me · live</div></div>
+    <div class="tile"><span class="man-badge">MANUAL</span><div class="k">Days → Bottom (~Oct 29 '26)</div><div class="v" id="cd">—</div><div class="d">Cycle 5 accumulation target</div></div>
+  </div>
+
+  <!-- METRIC signal cards -->
+  <div class="metrics">
+    <div class="mcard">
+      <div class="top"><div><div class="k">◆ Balanced Price</div><div class="v" id="balanced">$39,149</div><div class="note">bottom detector · BMP</div></div><div class="sub2">Gap to BTC<b id="gapPct" style="color:var(--gold)">—</b></div></div>
+      <div class="signal far" id="balSignal">Loading…</div>
+      <div class="progress"><div class="fill" id="balFill" style="width:0%;background:linear-gradient(90deg,var(--red),var(--gold),var(--green))"></div></div>
+      <div class="plabels"><span>Bottom (0%)</span><span>Top (250%+)</span></div>
+    </div>
+    <div class="mcard">
+      <div class="top"><div><div class="k">◆ Puell Multiple</div><div class="v" id="puell">—</div><div class="note">miner capitulation · BMP</div></div><div class="sub2">DCA under<b>0.45</b></div></div>
+      <div class="signal far" id="puellSignal">Log value →</div>
+      <div class="progress"><div class="fill" id="puellFill" style="width:0%;background:linear-gradient(90deg,var(--green),var(--gold),var(--red))"></div></div>
+      <div class="plabels"><span>Buy (&lt;0.45)</span><span>Sell (&gt;4)</span></div>
+    </div>
+    <div class="mcard">
+      <div class="top"><div><div class="k">◆ MVRV Z-Score</div><div class="v" id="mvrv">—</div><div class="note">val. extreme · BMP</div></div><div class="sub2">DCA under<b>0</b></div></div>
+      <div class="signal far" id="mvrvSignal">Log value →</div>
+      <div class="progress"><div class="fill" id="mvrvFill" style="width:0%;background:linear-gradient(90deg,var(--green),var(--gold),var(--red))"></div></div>
+      <div class="plabels"><span>Buy (&lt;0)</span><span>Top (&gt;7)</span></div>
+    </div>
+    <div class="mcard">
+      <div class="top"><div><div class="k">◆ Rainbow Band</div><div class="v" id="rainbow" style="font-size:19px">—</div><div class="note">CoinAnk log-regression band</div></div><div class="sub2">DCA in<b style="color:var(--green)">cheap 4</b></div></div>
+      <div class="signal far" id="rainbowSignal">Pick band in logger →</div>
+    </div>
+    <div class="mcard" style="grid-column:1/-1">
+      <div class="top">
+        <div><div class="k">◆ FVG Bottom Zone <span style="color:var(--mut);font-weight:400">(3M fair value gap)</span></div>
+          <div class="v" id="fvgRange">$44.6K – $56.8K</div>
+          <div class="note" id="fvgNote">DCA plan: enter mid-50s · be patient, stay alert</div></div>
+        <div class="sub2">Distance to zone<b id="fvgDist" style="color:var(--gold)">—</b></div>
+      </div>
+      <div class="signal far" id="fvgSignal">Waiting for price…</div>
+      <div class="progress"><div class="fill" id="fvgFill" style="width:0%;background:linear-gradient(90deg,var(--green),var(--gold))"></div></div>
+      <div class="plabels"><span>In zone (≤$56.8K)</span><span>Far above</span></div>
+      <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field"><label>Zone bottom $</label><input type="number" id="inZb" style="width:120px"></div>
+        <div class="field"><label>Zone top $</label><input type="number" id="inZt" style="width:120px"></div>
+        <button onclick="saveZone()" style="padding:8px 14px">Update zone</button>
+      </div>
+    </div>
+    <div class="mcard" style="grid-column:1/-1">
+      <div class="top"><div><div class="k" style="color:#a78bfa">◆ 200-Week SMMA <span style="color:var(--mut);font-weight:400">(macro floor · Stockmoney Lizards)</span></div>
+        <div class="v" id="smma">computing…</div><div class="note">price touches this = accumulation · auto from price</div></div>
+        <div class="sub2">Price vs floor<b id="smmaDist" style="color:var(--gold)">—</b> <span class="auto-badge" style="float:none">AUTO</span></div></div>
+      <div class="signal far" id="smmaSignal">Fetching price history…</div>
+      <div class="progress"><div class="fill" id="smmaFill" style="width:0%;background:linear-gradient(90deg,var(--green),var(--gold))"></div></div>
+      <div class="plabels"><span>On/below floor</span><span>Far above</span></div>
+    </div>
+    <div class="mcard" style="grid-column:1/-1">
+      <div class="top"><div><div class="k" style="color:#4d9fff">◆ LMACD <span style="color:var(--mut);font-weight:400">(2W · log MACD)</span></div><div class="v" id="lmacd">computing…</div><div class="note" id="lmacdNote">blue crosses above red = bottom · auto from price</div></div>
+        <div class="sub2"><span class="auto-badge" style="float:none">AUTO</span></div></div>
+      <div class="signal far" id="lmacdSignal">Fetching price history…</div>
+    </div>
+  </div>
+
+  <!-- LMACD oscillator chart -->
+  <div class="chartcard">
+    <h3>LMACD Oscillator — 2-week, log scale (bottom-cross detector)</h3>
+    <canvas id="lchart"></canvas>
+    <div class="legend"><span><i style="background:#4d9fff"></i> MACD (blue)</span><span><i style="background:#ea3943"></i> Signal (red)</span><span><i style="background:#16c784"></i> bullish cross / bottom</span></div>
+  </div>
+
+  <!-- Confluence & CBBI history -->
+  <div class="chartcard">
+    <h3>Confluence Build &amp; CBBI — logged history</h3>
+    <canvas id="cchart"></canvas>
+    <div class="legend"><span><i style="background:#4d9fff"></i> CBBI (0–100, right)</span><span><i style="background:#16c784"></i> Confluence (green signals, left /6)</span><span style="color:var(--mut)">rising green = bottom approaching</span></div>
+  </div>
+
+  <!-- Manual logger -->
+  <div class="logger">
+    <h3>Weekly Manual Log</h3>
+    <div id="syncStatus" style="font-size:11px;color:var(--mut);margin-bottom:12px">⏳ checking for weekly data file…</div>
+    <div class="fields">
+      <div class="field"><label>Date</label><input type="date" id="inDate"></div>
+      <div class="field"><label>Balanced $</label><input type="number" id="inBal" placeholder="39149"></div>
+      <div class="field"><label>Puell</label><input type="number" step="0.01" id="inPuell" placeholder="0.72"></div>
+      <div class="field"><label>MVRV Z</label><input type="number" step="0.01" id="inMvrv" placeholder="0.85"></div>
+      <div class="field"><label>CBBI</label><input type="number" step="0.1" id="inCbbi" placeholder="37.5"></div>
+      <div class="field"><label>Rainbow band</label>
+        <select id="inRainbow" style="background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--txt);font-size:13px;width:160px">
+          <option value="">—</option>
+          <option>Fire sale!</option><option>BUY!</option><option>Accumulate</option><option>Still cheap</option>
+          <option>HODL</option><option>Is this a bubble?</option><option>FOMO intensifies</option>
+          <option>Sell. Seriously, sell!</option><option>Maximum bubble!</option>
+        </select></div>
+      <div class="field"><label>BTC $ (blank=live)</label><input type="number" id="inBtc" placeholder="auto"></div>
+      <button onclick="logWeek()">＋ Log Week</button>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chartcard">
+    <h3>BTC vs Balanced Price — logged history</h3>
+    <canvas id="chart"></canvas>
+    <div class="legend"><span><i style="background:#f5f5f7"></i> BTC Price</span><span><i style="background:#ff9f1c"></i> Balanced Price</span></div>
+  </div>
+
+  <!-- Table -->
+  <div class="tablecard">
+    <h3>Log History</h3>
+    <table id="tbl"><thead><tr><th>Date</th><th class="num">Balanced</th><th class="num">Puell</th><th class="num">MVRV Z</th><th class="num">CBBI</th><th>Rainbow</th><th class="num">BTC</th><th class="num">Gap%</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
+    <div class="empty" id="emptyRow">No entries yet — log your first week above.</div>
+  </div>
+
+  <footer>Auto: CoinGecko + alternative.me · Manual (Balanced, Puell, MVRV Z) from Bitcoin Magazine Pro · stored locally in your browser · not financial advice</footer>
+</div>
+
+<script>
+var LS='btcMetricsLog3';
+var liveBtc=null, balancedNow=39149, puellNow=null, mvrvNow=null, rainbowNow=null, cbbiNow=null;
+var lmacdTrig=false, smmaTrig=false, smmaNow=null;  // set by computeLMACD
+function cbbiMult(v){ if(v==null)return null; if(v<10)return 5; if(v<20)return 3; if(v<30)return 2; if(v<40)return 1; return 0; }
+var cbbiAuto=false;
+var RAINBOW={'Fire sale!':'#2f6fed','BUY!':'#9b8cff','Accumulate':'#16a34a','Still cheap':'#16c784','HODL':'#22d3ee','Is this a bubble?':'#ec4899','FOMO intensifies':'#f0b90b','Sell. Seriously, sell!':'#ff7a18','Maximum bubble!':'#ea3943'};
+var BUYBANDS=['Fire sale!','BUY!','Accumulate','Still cheap'];
+var ZONE='btcFvgZone';
+function getZone(){try{return JSON.parse(localStorage.getItem(ZONE))||{b:44640,t:56849}}catch(e){return{b:44640,t:56849}}}
+function saveZone(){var b=parseFloat(document.getElementById('inZb').value), t=parseFloat(document.getElementById('inZt').value);
+  if(isNaN(b)||isNaN(t)||b>=t){alert('Enter valid bottom < top.');return;}
+  localStorage.setItem(ZONE,JSON.stringify({b:b,t:t})); initZoneInputs(); updateAll();}
+function initZoneInputs(){var z=getZone(); document.getElementById('inZb').value=z.b; document.getElementById('inZt').value=z.t;
+  document.getElementById('fvgRange').textContent='$'+(z.b/1000).toFixed(1)+'K – $'+(z.t/1000).toFixed(1)+'K';}
+
+function fmt(n){return n==null?'—':'$'+Number(n).toLocaleString('en-US',{maximumFractionDigits:0});}
+function load(){try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}}
+function save(a){localStorage.setItem(LS,JSON.stringify(a));}
+
+async function fetchBTC(){
+  try{
+    var r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true');
+    var j=await r.json(); liveBtc=j.bitcoin.usd;
+    document.getElementById('btcPrice').textContent=fmt(liveBtc);
+    var c=j.bitcoin.usd_24h_change, el=document.getElementById('btcChg');
+    el.textContent=(c>=0?'▲ +':'▼ ')+c.toFixed(2)+'% (24h)'; el.style.color=c>=0?'#16c784':'#ea3943';
+    updateAll(); document.getElementById('updated').textContent=new Date().toLocaleString();
+  }catch(e){document.getElementById('btcPrice').textContent='offline'; document.getElementById('updated').textContent='offline';}
+}
+async function fetchFNG(){
+  try{var r=await fetch('https://api.alternative.me/fng/'); var j=await r.json(); var d=j.data[0];
+    document.getElementById('fng').textContent=d.value; document.getElementById('fngLabel').textContent=d.value_classification+' · live';
+    var v=+d.value; document.getElementById('fng').style.color=v<25?'#ea3943':v<50?'#ff9f1c':v<75?'#16c784':'#f0b90b';
+  }catch(e){document.getElementById('fng').textContent='—';}
+}
+
+function setSig(id,cls,txt){var e=document.getElementById(id); e.className='signal '+cls; e.textContent=txt;}
+
+function updateAll(){
+  var balTrig=false, puellTrig=false, mvrvTrig=false;
+
+  if(liveBtc){
+    var gap=(liveBtc-balancedNow)/balancedNow*100;
+    document.getElementById('gapPct').textContent=(gap>=0?'+':'')+gap.toFixed(0)+'%';
+    document.getElementById('balanced').textContent=fmt(balancedNow);
+    document.getElementById('balFill').style.width=Math.max(0,Math.min(100,gap/250*100))+'%';
+    if(gap<25){setSig('balSignal','go','🟢 BOTTOM ZONE — price near balanced. DCA trigger.'); balTrig=true;}
+    else if(gap<75){setSig('balSignal','warm','🟠 APPROACHING — gap closing. Prep DCA.');}
+    else setSig('balSignal','far','⚪ FAR — '+gap.toFixed(0)+'% above balanced.');
+  }
+
+  if(puellNow!=null){
+    document.getElementById('puell').textContent=puellNow.toFixed(2);
+    document.getElementById('puellFill').style.width=Math.max(0,Math.min(100,puellNow/4*100))+'%';
+    if(puellNow<0.45){setSig('puellSignal','go','🟢 BUY ZONE — '+puellNow.toFixed(2)+' &lt;0.45. Miner capitulation.'); puellTrig=true;}
+    else if(puellNow<1) setSig('puellSignal','warm','🟠 LOW — '+puellNow.toFixed(2)+'. Approaching buy.');
+    else if(puellNow<4) setSig('puellSignal','far','⚪ NEUTRAL — '+puellNow.toFixed(2)+'.');
+    else setSig('puellSignal','near','🔴 HOT — '+puellNow.toFixed(2)+' &gt;4. Sell zone.');
+  }
+
+  if(mvrvNow!=null){
+    document.getElementById('mvrv').textContent=mvrvNow.toFixed(2);
+    document.getElementById('mvrvFill').style.width=Math.max(0,Math.min(100,(mvrvNow+1)/8*100))+'%';
+    if(mvrvNow<0){setSig('mvrvSignal','go','🟢 CAPITULATION — Z '+mvrvNow.toFixed(2)+' &lt;0. Deep value, DCA trigger.'); mvrvTrig=true;}
+    else if(mvrvNow<1) setSig('mvrvSignal','warm','🟠 LOW — '+mvrvNow.toFixed(2)+'. Undervalued-ish.');
+    else if(mvrvNow<7) setSig('mvrvSignal','far','⚪ NEUTRAL — '+mvrvNow.toFixed(2)+'.');
+    else setSig('mvrvSignal','near','🔴 TOP RISK — '+mvrvNow.toFixed(2)+' &gt;7.');
+  }
+
+  // FVG zone
+  var fvgTrig=false;
+  if(liveBtc){
+    var z=getZone();
+    document.getElementById('fvgRange').textContent='$'+(z.b/1000).toFixed(1)+'K – $'+(z.t/1000).toFixed(1)+'K';
+    var distPct=(liveBtc-z.t)/z.t*100; // % above zone top
+    document.getElementById('fvgDist').textContent=(distPct>0?'+':'')+distPct.toFixed(0)+'%';
+    // fill: 100% = far above (50%+), 0% = in zone
+    document.getElementById('fvgFill').style.width=(100-Math.max(0,Math.min(100,distPct/50*100)))+'%';
+    var fs=document.getElementById('fvgSignal');
+    if(liveBtc<z.b){fs.className='signal go'; fs.textContent='🟢 BELOW ZONE — '+fmt(liveBtc)+' under the gap. Deep value, DCA hard.'; fvgTrig=true;}
+    else if(liveBtc<=z.t){fs.className='signal go'; fs.textContent='🟢 IN BOTTOM ZONE — '+fmt(liveBtc)+' inside $'+(z.b/1000).toFixed(1)+'K–$'+(z.t/1000).toFixed(1)+'K. Mid-50s DCA window — execute.'; fvgTrig=true;}
+    else if(distPct<=12){fs.className='signal warm'; fs.textContent='🟠 GET READY — '+distPct.toFixed(0)+'% above zone. Approaching. Stay alert, prep orders.';}
+    else{fs.className='signal far'; fs.textContent='⚪ PATIENT — '+fmt(liveBtc)+', '+distPct.toFixed(0)+'% above zone top. Not yet.';}
+  }
+
+  // Rainbow band
+  var rainbowTrig=false;
+  if(rainbowNow){
+    var rc=RAINBOW[rainbowNow]||'#9aa0b4';
+    var re=document.getElementById('rainbow'); re.textContent=rainbowNow; re.style.color=rc;
+    var rs=document.getElementById('rainbowSignal');
+    if(BUYBANDS.indexOf(rainbowNow)>=0){rs.className='signal go'; rs.textContent='🟢 BUY BAND — "'+rainbowNow+'". Rainbow says accumulate.'; rainbowTrig=true;}
+    else if(rainbowNow==='HODL'){rs.className='signal warm'; rs.textContent='🟠 HODL band — fair value, hold.';}
+    else {rs.className='signal near'; rs.textContent='🔴 "'+rainbowNow+'" — upper band, not a buy zone.';}
+  }
+
+  // confluence master
+  document.getElementById('tBal').innerHTML='Balanced gap &lt;25%: <span class="'+(balTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tPuell').innerHTML='Puell &lt;0.45: <span class="'+(puellTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tMvrv').innerHTML='MVRV Z &lt;0: <span class="'+(mvrvTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tLmacd').innerHTML='LMACD bull cross: <span class="'+(lmacdTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tFvg').innerHTML='In FVG zone: <span class="'+(fvgTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tSmma').innerHTML='Near 200W SMMA: <span class="'+(smmaTrig?'on">YES':'off">no')+'</span>';
+  document.getElementById('tRainbow').innerHTML='Rainbow buy-band: <span class="'+(rainbowTrig?'on">YES':'off">no')+'</span>';
+  // CBBI dynamic DCA
+  var cbbiTrig=false, mult=cbbiMult(cbbiNow);
+  renderCBBI(mult);
+  if(mult!=null && mult>0) cbbiTrig=true;
+  document.getElementById('tCbbi').innerHTML='CBBI &lt;40: <span class="'+(cbbiTrig?'on">YES':'off">no')+'</span>';
+
+  var n=(balTrig?1:0)+(puellTrig?1:0)+(mvrvTrig?1:0)+(lmacdTrig?1:0)+(fvgTrig?1:0)+(smmaTrig?1:0)+(rainbowTrig?1:0)+(cbbiTrig?1:0);
+  var m=document.getElementById('master'), mv=document.getElementById('masterV');
+  if(n===0){m.className='master wait'; mv.textContent='WAIT';}
+  else{m.className='master go';
+    mv.textContent = n>=8 ? 'DCA — MAX CONFLUENCE (8/8)' : 'DCA — '+(n>=3?'STRONG ':'')+'('+n+'/8)';}
+}
+
+function renderCBBI(mult){
+  if(cbbiNow==null) return;
+  document.getElementById('cbbiVal').textContent=cbbiNow.toFixed(1);
+  var mb=document.getElementById('cbbiMult');
+  if(mult>0){ mb.textContent=mult+'×'; mb.style.color = mult>=5?'#16c784':mult>=3?'#16c784':mult>=2?'#f0b90b':'#f0b90b'; }
+  else { mb.textContent='WAIT'; mb.style.color='var(--mut)'; }
+  ['rung1','rung2','rung3','rung5'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  if(cbbiNow<10) document.getElementById('rung5').classList.add('active');
+  else if(cbbiNow<20) document.getElementById('rung3').classList.add('active');
+  else if(cbbiNow<30) document.getElementById('rung2').classList.add('active');
+  else if(cbbiNow<40) document.getElementById('rung1').classList.add('active');
+}
+
+async function fetchCBBI(){
+  try{
+    var r=await fetch('https://colintalkscrypto.com/cbbi/data/latest.json',{cache:'no-store'});
+    if(!r.ok) throw 'no';
+    var j=await r.json(); var conf=j.Confidence||j.confidence;
+    var keys=Object.keys(conf).sort(); var last=conf[keys[keys.length-1]];
+    cbbiNow=Math.round(last*1000)/10; // 0-1 -> 0-100, 1 decimal
+    cbbiAuto=true;
+    document.getElementById('cbbiNote').textContent='Crypto Bitcoin Bull Run Index · 🟢 auto-synced (ColinTalksCrypto)';
+    updateAll();
+  }catch(e){
+    document.getElementById('cbbiNote').textContent='CBBI · ⚪ auto-fetch blocked — log it manually from coinank.com';
+    if(cbbiNow!=null) renderCBBI(cbbiMult(cbbiNow));
+  }
+}
+
+// ---- LMACD: 2-week log MACD, computed from CoinGecko history ----
+function ema(arr,p){var k=2/(p+1), out=[arr[0]]; for(var i=1;i<arr.length;i++) out.push(arr[i]*k+out[i-1]*(1-k)); return out;}
+function smma(vals,n){ // Wilder's smoothed MA
+  if(vals.length<n) return [];
+  var out=[], s=0; for(var i=0;i<n;i++) s+=vals[i]; out[n-1]=s/n;
+  for(var i=n;i<vals.length;i++) out[i]=(out[i-1]*(n-1)+vals[i])/n;
+  return out;
+}
+async function computeLMACD(){
+  try{
+    var r=await fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=max');
+    var j=await r.json(); var px=j.prices; // [[ts,price],...] daily
+    if(!px||px.length<60) throw 'thin';
+
+    // ---- 200-week SMMA (weekly resample) ----
+    var wk=[]; for(var w=px.length-1;w>=0;w-=7) wk.unshift(px[w][1]);
+    var sm=smma(wk,200);
+    if(sm.length){ smmaNow=sm[sm.length-1];
+      var sd=(liveBtc?((liveBtc-smmaNow)/smmaNow*100):null);
+      document.getElementById('smma').textContent=fmt(smmaNow);
+      var ss=document.getElementById('smmaSignal');
+      if(sd!=null){
+        document.getElementById('smmaDist').textContent=(sd>=0?'+':'')+sd.toFixed(0)+'%';
+        document.getElementById('smmaFill').style.width=(100-Math.max(0,Math.min(100,sd/100*100)))+'%';
+        if(liveBtc<=smmaNow){ss.className='signal go'; ss.textContent='🟢 ON/BELOW FLOOR — '+fmt(liveBtc)+' at the 200W SMMA. Generational accumulation.'; smmaTrig=true;}
+        else if(sd<=15){ss.className='signal go'; ss.textContent='🟢 TOUCHING FLOOR — '+sd.toFixed(0)+'% above SMMA. Accumulation zone (the red arrows).'; smmaTrig=true;}
+        else if(sd<=35){ss.className='signal warm'; ss.textContent='🟠 NEARING — '+sd.toFixed(0)+'% above the 200W floor. Getting cheap.';}
+        else{ss.className='signal far'; ss.textContent='⚪ ABOVE — '+sd.toFixed(0)+'% above the 200W floor (~'+fmt(smmaNow)+').';}
+      }
+    } else { document.getElementById('smma').textContent='need more data'; }
+
+    // resample to ~14-day (2W) closes
+    var biw=[]; for(var i=px.length-1;i>=0;i-=14) biw.unshift({t:px[i][0], p:px[i][1]});
+    var logP=biw.map(b=>Math.log(b.p));
+    var macdLine=[], e12=ema(logP,12), e26=ema(logP,26);
+    for(var k=0;k<logP.length;k++) macdLine.push(e12[k]-e26[k]);
+    var sig=ema(macdLine,9);
+    var hist=macdLine.map((m,i)=>m-sig[i]);
+    // detect crossovers
+    var crosses=[]; for(var c=1;c<macdLine.length;c++){
+      if(macdLine[c]>sig[c] && macdLine[c-1]<=sig[c-1]) crosses.push({i:c,type:'bull'});
+      if(macdLine[c]<sig[c] && macdLine[c-1]>=sig[c-1]) crosses.push({i:c,type:'bear'});
+    }
+    var last=macdLine.length-1;
+    var curMacd=macdLine[last], curSig=sig[last];
+    var bull = curMacd>curSig;
+    // fresh bull cross in last 2 bars at a low level = bottom signal
+    var recentBull=false;
+    for(var z=0;z<crosses.length;z++){ if(crosses[z].type==='bull' && crosses[z].i>=last-1) recentBull=true; }
+    var lowLevel = curMacd < 0;  // log-MACD below zero = oversold region
+    lmacdTrig = bull && lowLevel; // in a bottoming bullish posture from oversold
+
+    // UI
+    document.getElementById('lmacd').textContent = (bull?'Blue ▲ above Red':'Blue ▼ below Red');
+    document.getElementById('lmacd').style.color = bull?'#16c784':'#ea3943';
+    var ls=document.getElementById('lmacdSignal');
+    if(recentBull && lowLevel){ls.className='signal go'; ls.textContent='🟢 BOTTOM SIGNAL — fresh bullish cross from oversold. "Bottom is in" setup firing.';}
+    else if(bull && lowLevel){ls.className='signal go'; ls.textContent='🟢 BOTTOMING — blue above red while oversold. Momentum turning up.';}
+    else if(bull){ls.className='signal warm'; ls.textContent='🟠 Blue above red, but not oversold. Mid-cycle momentum.';}
+    else if(curMacd<0){ls.className='signal warm'; ls.textContent='⏳ Oversold but blue still below red — watch for the cross.';}
+    else {ls.className='signal far'; ls.textContent='⚪ Blue below red, not oversold. No bottom setup.';}
+    document.getElementById('lmacdNote').textContent='2W log MACD(12,26,9) · '+biw.length+' biweekly bars · auto from CoinGecko';
+
+    drawLMACD(macdLine,sig,crosses);
+    updateAll();
+  }catch(e){
+    document.getElementById('lmacd').textContent='unavailable';
+    document.getElementById('lmacdSignal').className='signal far';
+    document.getElementById('lmacdSignal').textContent='Couldn’t fetch price history (rate limit/offline). Reload to retry.';
+    document.getElementById('smma').textContent='unavailable';
+    document.getElementById('smmaSignal').className='signal far';
+    document.getElementById('smmaSignal').textContent='Couldn’t fetch price history. Reload to retry.';
+  }
+}
+function drawLMACD(macd,sig,crosses){
+  var c=document.getElementById('lchart'), dpr=window.devicePixelRatio||1, W=c.clientWidth, H=220;
+  c.width=W*dpr; c.height=H*dpr; var ctx=c.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,W,H);
+  var all=macd.concat(sig), mn=Math.min.apply(0,all), mx=Math.max.apply(0,all), rng=(mx-mn)||1;
+  var pad=8, n=macd.length;
+  function X(i){return pad+(W-2*pad)*(i/(n-1));}
+  function Y(v){return 12+(H-24)*(1-(v-mn)/rng);}
+  // zero line
+  if(mn<0&&mx>0){var zy=Y(0); ctx.strokeStyle='#33335a'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(pad,zy); ctx.lineTo(W-pad,zy); ctx.stroke();
+    ctx.fillStyle='#9aa0b4'; ctx.font='9px sans-serif'; ctx.fillText('0',2,zy-2);}
+  // signal red
+  ctx.strokeStyle='#ea3943'; ctx.lineWidth=2; ctx.beginPath(); sig.forEach((v,i)=>{i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v));}); ctx.stroke();
+  // macd blue
+  ctx.strokeStyle='#4d9fff'; ctx.lineWidth=2; ctx.beginPath(); macd.forEach((v,i)=>{i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v));}); ctx.stroke();
+  // crossover dots
+  crosses.forEach(cr=>{ if(cr.type==='bull' && macd[cr.i]<0){ ctx.fillStyle='#16c784'; ctx.beginPath(); ctx.arc(X(cr.i),Y(macd[cr.i]),5,0,7); ctx.fill(); ctx.strokeStyle='#0d3d2a'; ctx.lineWidth=2; ctx.stroke(); }});
+}
+
+function countdown(){
+  var bottom=new Date(2026,9,29), now=new Date(), el=document.getElementById('cd');
+  var d=Math.round((bottom-now)/864e5);
+  if(now<new Date(2026,9,1)) el.textContent=d+' days';
+  else if(now<=new Date(2026,11,31)){el.textContent='IN WINDOW'; el.style.color='#f0b90b';}
+  else {el.textContent='passed'; el.style.color='#ea3943';}
+}
+
+function logWeek(){
+  var date=document.getElementById('inDate').value;
+  var bal=parseFloat(document.getElementById('inBal').value);
+  var pu=parseFloat(document.getElementById('inPuell').value);
+  var mv=parseFloat(document.getElementById('inMvrv').value);
+  var rb=document.getElementById('inRainbow').value||null;
+  var cb=parseFloat(document.getElementById('inCbbi').value);
+  var btc=parseFloat(document.getElementById('inBtc').value);
+  if(!date){alert('Need a date.');return;}
+  if(isNaN(btc)) btc=liveBtc||null;
+  var a=load(); a.push({date:date,bal:isNaN(bal)?null:bal,puell:isNaN(pu)?null:pu,mvrv:isNaN(mv)?null:mv,cbbi:isNaN(cb)?null:cb,rainbow:rb,btc:btc});
+  a.sort((x,y)=>x.date<y.date?-1:1); save(a);
+  if(!isNaN(cb)) cbbiNow=cb;
+  ['inBal','inPuell','inMvrv','inCbbi','inBtc'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('inRainbow').value='';
+  syncLatest(a); render(); updateAll();
+}
+function del(i){var a=load(); a.splice(i,1); save(a); syncLatest(a); render(); updateAll();}
+function syncLatest(a){
+  for(var i=a.length-1;i>=0;i--){if(a[i].bal!=null){balancedNow=a[i].bal;break;}}
+  for(var j=a.length-1;j>=0;j--){if(a[j].puell!=null){puellNow=a[j].puell;break;}}
+  for(var k=a.length-1;k>=0;k--){if(a[k].mvrv!=null){mvrvNow=a[k].mvrv;break;}}
+  for(var q=a.length-1;q>=0;q--){if(a[q].rainbow){rainbowNow=a[q].rainbow;break;}}
+  if(!cbbiAuto){ for(var w2=a.length-1;w2>=0;w2--){if(a[w2].cbbi!=null){cbbiNow=a[w2].cbbi;break;}} }
+}
+
+function render(){
+  var a=load(), tb=document.getElementById('tbody'); tb.innerHTML='';
+  document.getElementById('emptyRow').style.display=a.length?'none':'block';
+  a.forEach((r,i)=>{
+    var gap=(r.btc&&r.bal)?((r.btc-r.bal)/r.bal*100):null;
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>'+r.date+'</td><td class="num">'+fmt(r.bal)+
+      '</td><td class="num" style="color:'+(r.puell!=null&&r.puell<0.45?'#16c784':'#f5f5f7')+'">'+(r.puell!=null?r.puell.toFixed(2):'—')+
+      '</td><td class="num" style="color:'+(r.mvrv!=null&&r.mvrv<0?'#16c784':'#f5f5f7')+'">'+(r.mvrv!=null?r.mvrv.toFixed(2):'—')+
+      '</td><td class="num" style="color:'+(r.cbbi!=null&&r.cbbi<40?'#16c784':'#f5f5f7')+'">'+(r.cbbi!=null?r.cbbi.toFixed(1):'—')+
+      '</td><td style="color:'+(r.rainbow?(RAINBOW[r.rainbow]||'#f5f5f7'):'#9aa0b4')+';font-size:11px">'+(r.rainbow||'—')+
+      '</td><td class="num">'+fmt(r.btc)+
+      '</td><td class="num" style="color:'+(gap!=null&&gap<25?'#16c784':'#9aa0b4')+'">'+(gap!=null?(gap>=0?'+':'')+gap.toFixed(0)+'%':'—')+
+      '</td><td><span class="del" onclick="del('+i+')">✕</span></td>';
+    tb.appendChild(tr);
+  });
+  syncLatest(a); drawChart(a); drawConfluence(a);
+}
+
+// per-row confluence from the 6 signals stored in each log record
+function rowConfluence(r){
+  var c=0;
+  if(r.btc&&r.bal && (r.btc-r.bal)/r.bal<0.25) c++;
+  if(r.puell!=null && r.puell<0.45) c++;
+  if(r.mvrv!=null && r.mvrv<0) c++;
+  if(r.cbbi!=null && r.cbbi<40) c++;
+  if(r.rainbow && BUYBANDS.indexOf(r.rainbow)>=0) c++;
+  if(r.btc!=null && r.btc<=56800) c++;
+  return c; // out of 6 row-derivable signals
+}
+function drawConfluence(a){
+  var c=document.getElementById('cchart'), dpr=window.devicePixelRatio||1, W=c.clientWidth, H=220;
+  c.width=W*dpr; c.height=H*dpr; var ctx=c.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,W,H);
+  if(a.length<2){ctx.fillStyle='#9aa0b4'; ctx.font='12px sans-serif'; ctx.fillText('Log 2+ weeks to see confluence build.',12,28); return;}
+  var padL=26, padR=30, n=a.length;
+  function X(i){return padL+(W-padL-padR)*(i/(n-1));}
+  function Yc(v){return 14+(H-40)*(1-v/100);}      // CBBI 0-100
+  function Yk(v){return 14+(H-40)*(1-v/6);}         // confluence 0-6
+  // gridlines + CBBI axis (right) and confluence axis (left)
+  ctx.strokeStyle='#33335a'; ctx.lineWidth=1; ctx.font='9px sans-serif';
+  for(var g=0;g<=4;g++){var yy=14+(H-40)*g/4; ctx.beginPath(); ctx.moveTo(padL,yy); ctx.lineTo(W-padR,yy); ctx.stroke();
+    ctx.fillStyle='#4d9fff'; ctx.fillText(String(100-25*g),W-padR+3,yy+3);
+    ctx.fillStyle='#16c784'; ctx.fillText(String((6-1.5*g).toFixed(1)),2,yy+3);}
+  // CBBI <40 buy band shading
+  ctx.fillStyle='rgba(22,199,132,.07)'; ctx.fillRect(padL,Yc(40),W-padL-padR,H-26-Yc(40));
+  // confluence green line + dots
+  ctx.strokeStyle='#16c784'; ctx.lineWidth=2.4; ctx.beginPath();
+  a.forEach((r,i)=>{var v=rowConfluence(r); i?ctx.lineTo(X(i),Yk(v)):ctx.moveTo(X(i),Yk(v));}); ctx.stroke();
+  a.forEach((r,i)=>{var v=rowConfluence(r); if(v>=3){ctx.fillStyle='#16c784'; ctx.beginPath(); ctx.arc(X(i),Yk(v),3.5,0,7); ctx.fill();}});
+  // CBBI blue line
+  ctx.strokeStyle='#4d9fff'; ctx.lineWidth=2.4; ctx.beginPath(); var s=false;
+  a.forEach((r,i)=>{if(r.cbbi!=null){s?ctx.lineTo(X(i),Yc(r.cbbi)):ctx.moveTo(X(i),Yc(r.cbbi)); s=true;}}); ctx.stroke();
+}
+
+function drawChart(a){
+  var c=document.getElementById('chart'), dpr=window.devicePixelRatio||1, W=c.clientWidth, H=220;
+  c.width=W*dpr; c.height=H*dpr; var ctx=c.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,W,H);
+  var pts=a.filter(r=>r.bal!=null);
+  if(pts.length<2){ctx.fillStyle='#9aa0b4'; ctx.font='12px sans-serif'; ctx.fillText('Log 2+ weeks to see the trend.',12,28); return;}
+  var pad=40, vals=[]; pts.forEach(r=>{vals.push(r.bal); if(r.btc)vals.push(r.btc);});
+  var min=Math.min.apply(0,vals), max=Math.max.apply(0,vals), rng=(max-min)||1;
+  function X(i){return pad+(W-pad-12)*(i/(pts.length-1));}
+  function Y(v){return 14+(H-48)*(1-(v-min)/rng);}
+  ctx.strokeStyle='#33335a'; ctx.lineWidth=1;
+  for(var g=0;g<=3;g++){var yy=14+(H-48)*g/3; ctx.beginPath(); ctx.moveTo(pad,yy); ctx.lineTo(W-12,yy); ctx.stroke();
+    ctx.fillStyle='#9aa0b4'; ctx.font='9px sans-serif'; ctx.fillText('$'+Math.round(max-rng*g/3).toLocaleString(),4,yy-2);}
+  ctx.strokeStyle='#ff9f1c'; ctx.lineWidth=2.4; ctx.beginPath();
+  pts.forEach((r,i)=>{i?ctx.lineTo(X(i),Y(r.bal)):ctx.moveTo(X(i),Y(r.bal));}); ctx.stroke();
+  ctx.strokeStyle='#f5f5f7'; ctx.lineWidth=2.4; ctx.beginPath(); var s=false;
+  pts.forEach((r,i)=>{if(r.btc){s?ctx.lineTo(X(i),Y(r.btc)):ctx.moveTo(X(i),Y(r.btc)); s=true;}}); ctx.stroke();
+}
+
+function setSync(t){var e=document.getElementById('syncStatus'); if(e) e.textContent=t;}
+// Auto-load the Monday agent's weekly data file; merge new dates into the local store
+async function loadDataFile(){
+  try{
+    var r=await fetch('btc-metrics-data.json',{cache:'no-store'});
+    if(!r.ok) throw 'no file';
+    var ext=await r.json();
+    if(!Array.isArray(ext)) throw 'bad';
+    var a=load(), have={}; a.forEach(x=>have[x.date]=true);
+    var added=0;
+    ext.forEach(e=>{ if(e&&e.date&&!have[e.date]){
+      a.push({date:e.date, bal:(e.balanced!=null?e.balanced:null), puell:(e.puell!=null?e.puell:null),
+        mvrv:(e.mvrv!=null?e.mvrv:null), cbbi:(e.cbbi!=null?e.cbbi:null), rainbow:(e.rainbow||null), btc:(e.btc!=null?e.btc:null)}); added++; }});
+    a.sort((x,y)=>x.date<y.date?-1:1); save(a);
+    setSync('🟢 Auto-synced from weekly data file — '+ext.length+' records ('+added+' new). Logger below still works for manual edits.');
+  }catch(e){
+    setSync('⚪ Manual mode — auto data file not loaded. (Chrome blocks file:// reads; open via a local server to auto-sync the Monday logger. Manual logging works regardless.)');
+  }
+}
+
+(async function init(){
+  document.getElementById('inDate').valueAsDate=new Date();
+  initZoneInputs();
+  await loadDataFile();
+  render(); countdown(); fetchBTC(); fetchFNG(); computeLMACD(); fetchCBBI();
+})();
+setInterval(fetchCBBI,3600000); // refresh CBBI hourly
+setInterval(fetchBTC,60000);
+setInterval(computeLMACD,3600000); // refresh LMACD hourly
+</script>
+</body>
+</html>
